@@ -31,6 +31,21 @@ async function getMyReports(req, res, next) {
       params
     );
 
+    const [evidenceRows] = await pool.query(
+      `SELECT e.id, e.report_id
+       FROM report_evidence e
+       JOIN reports r ON r.id = e.report_id
+       WHERE ${where.join(" AND ")}
+       ORDER BY e.id`,
+      params
+    );
+    const evidenceByReport = new Map();
+    evidenceRows.forEach((evidence) => {
+      const list = evidenceByReport.get(evidence.report_id) || [];
+      list.push({ id: evidence.id });
+      evidenceByReport.set(evidence.report_id, list);
+    });
+
     const [countRows] = await pool.query(
       "SELECT status, COUNT(*) AS total FROM reports WHERE user_id = ? GROUP BY status",
       [req.user.id]
@@ -40,7 +55,11 @@ async function getMyReports(req, res, next) {
       counts[c.status] = c.total;
     });
 
-    const reports = rows.map((r) => ({ ...r, amount_paid: Number(r.amount_paid) }));
+    const reports = rows.map((r) => ({
+      ...r,
+      amount_paid: Number(r.amount_paid),
+      evidence: evidenceByReport.get(r.id) || [],
+    }));
     res.json({ reports, counts });
   } catch (err) {
     next(err);

@@ -1,5 +1,9 @@
 const pool = require("../config/db");
+const fs = require("fs");
+const path = require("path");
+const { EVIDENCE_DIR } = require("../config/uploads");
 
+const REPORT_STATUSES = ["Pending", "Approved", "Rejected", "Flagged"];
 const DIVISIONS = ["Barishal", "Chattogram", "Dhaka", "Khulna", "Mymensingh", "Rajshahi", "Rangpur", "Sylhet"];
 
 const clean = (v) => String(v ?? "").trim();
@@ -443,6 +447,133 @@ async function reportStatistics(req, res, next) {
   }
 }
 
+async function listReportsForReview(req, res, next) {
+  try {
+    const flaggedOnly = req.query.flagged_only === "true";
+    const status = clean(req.query.status || "Pending");
+    if (!flaggedOnly && !REPORT_STATUSES.includes(status)) {
+      return res.status(400).json({ message: "Invalid report status" });
+    }
+
+    const where = flaggedOnly
+      ? "EXISTS (SELECT 1 FROM report_flags f WHERE f.report_id = r.id AND f.status = 'Pending')"
+      : "r.status = ?";
+    const params = flaggedOnly ? [] : [status];
+    const [reports] = await pool.query(
+      `SELECT r.id, r.amount_paid, r.waiting_days, r.visit_count, r.description, r.status, r.created_at,
+              o.id AS office_id, o.name AS office_name, s.name AS service_name,
+              (SELECT COUNT(*) FROM report_flags f WHERE f.report_id = r.id AND f.status = 'Pending') AS pending_flag_count
+       FROM reports r
+       JOIN offices o ON o.id = r.office_id
+       JOIN services s ON s.id = r.service_id
+       WHERE ${where}
+       ORDER BY r.created_at ASC, r.id ASC
+       LIMIT 200`,
+      params
+    );
+
+    const ids = reports.map((r) => r.id);
+    let flags = [];
+    let evidence = [];
+    if (ids.length) {
+      [flags] = await pool.query(
+        `SELECT id, report_id, reason, details, created_at
+         FROM report_flags
+         WHERE status = 'Pending' AND report_id IN (?)
+         ORDER BY created_at ASC`,
+        [ids]
+      );
+      [evidence] = await pool.query(
+        "SELECT id, report_id FROM report_evidence WHERE report_id IN (?) ORDER BY id",
+        [ids]
+      );
+    }
+    const flagsByReport = new Map();
+    for (const flag of flags) {
+      const current = flagsByReport.get(flag.report_id) || [];
+      current.push(flag);
+      flagsByReport.set(flag.report_id, current);
+    }
+    const evidenceByReport = new Map();
+    for (const photo of evidence) {
+      const current = evidenceByReport.get(photo.report_id) || [];
+      current.push({ id: photo.id });
+      evidenceByReport.set(photo.report_id, current);
+    }
+
+    res.json({
+      reports: reports.map((r) => ({
+        ...r,
+        amount_paid: Number(r.amount_paid),
+        pending_flag_count: Number(r.pending_flag_count),
+        flags: flagsByReport.get(r.id) || [],
+        evidence: evidenceByReport.get(r.id) || [],
+      })),
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function updateReportStatus(req, res, next) {
+  let conn;
+  try {
+    const id = toId(req.params.id);
+    if (!id) return res.status(400).json({ message: "Invalid report id" });
+    const status = clean(req.body?.status);
+    if (!REPORT_STATUSES.includes(status)) {
+      return res.status(400).json({ message: "Select a valid report status" });
+    }
+
+    conn = await pool.getConnection();
+    await conn.beginTransaction();
+    const [found] = await conn.query("SELECT id FROM reports WHERE id = ? FOR UPDATE", [id]);
+    if (!found.length) {
+      await conn.rollback();
+      return res.status(404).json({ message: "Report not found" });
+    }
+    await conn.query("UPDATE reports SET status = ? WHERE id = ?", [status, id]);
+
+    if (status === "Approved" || status === "Rejected" || status === "Flagged") {
+      const flagStatus = status === "Approved" ? "Dismissed" : "Reviewed";
+      await conn.query(
+        "UPDATE report_flags SET status = ? WHERE report_id = ? AND status = 'Pending'",
+        [flagStatus, id]
+      );
+    }
+    await conn.commit();
+    res.json({ message: "Report status updated" });
+  } catch (err) {
+    if (conn) await conn.rollback();
+    next(err);
+  } finally {
+    if (conn) conn.release();
+  }
+}
+
+async function removeReport(req, res, next) {
+  try {
+    const id = toId(req.params.id);
+    if (!id) return res.status(400).json({ message: "Invalid report id" });
+    const [evidence] = await pool.query(
+      "SELECT file_name FROM report_evidence WHERE report_id = ?",
+      [id]
+    );
+    const [result] = await pool.query("DELETE FROM reports WHERE id = ?", [id]);
+    if (!result.affectedRows) return res.status(404).json({ message: "Report not found" });
+    for (const photo of evidence) {
+      try {
+        await fs.promises.unlink(path.join(EVIDENCE_DIR, path.basename(photo.file_name)));
+      } catch (err) {
+        if (err.code !== "ENOENT") return next(err);
+      }
+    }
+    res.json({ message: "Report and its moderation flags removed" });
+  } catch (err) {
+    next(err);
+  }
+}
+
 module.exports = {
   listOffices,
   getOffice,
@@ -453,4 +584,7 @@ module.exports = {
   updateService,
   setServiceActive,
   reportStatistics,
+  listReportsForReview,
+  updateReportStatus,
+  removeReport,
 };

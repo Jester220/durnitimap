@@ -6,22 +6,26 @@ export default function AdminOffices() {
   const [offices, setOffices] = useState([]);
   const [text, setText] = useState("");
   const [search, setSearch] = useState("");
-  const [loading, setLoading] = useState(true);
+  const [loadedKey, setLoadedKey] = useState("");
   const [error, setError] = useState("");
   const [reload, setReload] = useState(0);
+  const requestKey = `${search}:${reload}`;
+  const loading = loadedKey !== requestKey;
 
   useEffect(() => {
     let cancelled = false;
-    setLoading(true);
-    setError("");
     apiFetch(`/admin/offices?q=${encodeURIComponent(search)}`)
-      .then((d) => !cancelled && setOffices(d.offices))
+      .then((d) => {
+        if (cancelled) return;
+        setOffices(d.offices);
+        setError("");
+      })
       .catch((err) => !cancelled && setError(err.message))
-      .finally(() => !cancelled && setLoading(false));
+      .finally(() => !cancelled && setLoadedKey(requestKey));
     return () => {
       cancelled = true;
     };
-  }, [search, reload]);
+  }, [search, reload, requestKey]);
 
   async function toggle(o) {
     const action = o.is_active ? "deactivate" : "restore";
@@ -50,6 +54,7 @@ export default function AdminOffices() {
       <form
         onSubmit={(e) => {
           e.preventDefault();
+          setError("");
           setSearch(text.trim());
         }}
         className="flex flex-col sm:flex-row gap-3"

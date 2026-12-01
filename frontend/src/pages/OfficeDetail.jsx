@@ -7,17 +7,20 @@ const money = (n) => `৳ ${Number(n).toLocaleString("en-US")}`;
 export default function OfficeDetail() {
   const { id } = useParams();
   const [data, setData] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const [loadedId, setLoadedId] = useState("");
   const [error, setError] = useState("");
+  const loading = loadedId !== id;
 
   useEffect(() => {
     let cancelled = false;
-    setLoading(true);
-    setError("");
     apiFetch(`/offices/${id}`)
-      .then((d) => !cancelled && setData(d))
+      .then((d) => {
+        if (cancelled) return;
+        setData(d);
+        setError("");
+      })
       .catch((err) => !cancelled && setError(err.message))
-      .finally(() => !cancelled && setLoading(false));
+      .finally(() => !cancelled && setLoadedId(id));
     return () => {
       cancelled = true;
     };

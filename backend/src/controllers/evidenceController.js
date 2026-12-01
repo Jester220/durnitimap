@@ -49,7 +49,11 @@ async function deleteEvidence(req, res, next) {
     if (!row || row.user_id !== req.user.id) return res.status(404).json({ message: "Photo not found" });
     if (row.status !== "Pending") return res.status(403).json({ message: "Photos can only be removed while the report is Pending" });
     await pool.query("DELETE FROM report_evidence WHERE id = ?", [id]);
-    await fs.promises.unlink(path.join(EVIDENCE_DIR, path.basename(row.file_name))).catch(() => {});
+    try {
+      await fs.promises.unlink(path.join(EVIDENCE_DIR, path.basename(row.file_name)));
+    } catch (err) {
+      if (err.code !== "ENOENT") return next(err);
+    }
     res.json({ message: "Photo removed" });
   } catch (err) {
     next(err);

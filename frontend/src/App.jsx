@@ -13,6 +13,8 @@ import AdminOfficeForm from "./pages/AdminOfficeForm";
 import AdminOfficeDetail from "./pages/AdminOfficeDetail";
 import AdminServiceForm from "./pages/AdminServiceForm";
 import AdminReportStatistics from "./pages/AdminReportStatistics";
+import AdminReportReview from "./pages/AdminReportReview";
+import PublicReports from "./pages/PublicReports";
 import NotFound from "./pages/NotFound";
 import { module2Routes } from "./module2";
 
@@ -28,6 +30,7 @@ export default function App() {
 
         <Route path="/offices" element={<Offices />} />
         <Route path="/offices/:id" element={<OfficeDetail />} />
+        <Route path="/community-reports" element={<PublicReports />} />
         <Route
           path="/report/new"
           element={
@@ -47,6 +50,7 @@ export default function App() {
 
         <Route path="/admin" element={admin(<AdminOffices />)} />
         <Route path="/admin/reports" element={admin(<AdminReportStatistics />)} />
+        <Route path="/admin/report-review" element={admin(<AdminReportReview />)} />
         <Route path="/admin/offices/new" element={admin(<AdminOfficeForm />)} />
         <Route path="/admin/offices/:id" element={admin(<AdminOfficeDetail />)} />
         <Route path="/admin/offices/:id/edit" element={admin(<AdminOfficeForm />)} />
