@@ -12,6 +12,7 @@ import AdminOffices from "./pages/AdminOffices";
 import AdminOfficeForm from "./pages/AdminOfficeForm";
 import AdminOfficeDetail from "./pages/AdminOfficeDetail";
 import AdminServiceForm from "./pages/AdminServiceForm";
+import AdminReportStatistics from "./pages/AdminReportStatistics";
 import NotFound from "./pages/NotFound";
 import { module2Routes } from "./module2";
 
@@ -45,6 +46,7 @@ export default function App() {
         />
 
         <Route path="/admin" element={admin(<AdminOffices />)} />
+        <Route path="/admin/reports" element={admin(<AdminReportStatistics />)} />
         <Route path="/admin/offices/new" element={admin(<AdminOfficeForm />)} />
         <Route path="/admin/offices/:id" element={admin(<AdminOfficeDetail />)} />
         <Route path="/admin/offices/:id/edit" element={admin(<AdminOfficeForm />)} />

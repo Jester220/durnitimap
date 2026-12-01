@@ -279,6 +279,170 @@ async function setServiceActive(req, res, next) {
   }
 }
 
+const isIsoDate = (value) => /^\d{4}-\d{2}-\d{2}$/.test(value);
+
+async function reportStatistics(req, res, next) {
+  try {
+    const officeId = toId(req.query.office_id);
+    const serviceId = toId(req.query.service_id);
+    const division = clean(req.query.division).slice(0, 50);
+    const district = clean(req.query.district).slice(0, 50);
+    const upazila = clean(req.query.upazila).slice(0, 50);
+    const from = clean(req.query.from);
+    const to = clean(req.query.to);
+    const granularity = ["day", "week", "month"].includes(req.query.granularity)
+      ? req.query.granularity
+      : "month";
+
+    if ((from && !isIsoDate(from)) || (to && !isIsoDate(to))) {
+      return res.status(400).json({ message: "Dates must use YYYY-MM-DD format" });
+    }
+    if (from && to && from > to) {
+      return res.status(400).json({ message: "The from date must be before the to date" });
+    }
+
+    const where = [];
+    const params = [];
+    if (officeId) {
+      where.push("r.office_id = ?");
+      params.push(officeId);
+    }
+    if (serviceId) {
+      where.push("r.service_id = ?");
+      params.push(serviceId);
+    }
+    if (division) {
+      where.push("o.division = ?");
+      params.push(division);
+    }
+    if (district) {
+      where.push("o.district = ?");
+      params.push(district);
+    }
+    if (upazila) {
+      where.push("o.upazila = ?");
+      params.push(upazila);
+    }
+    if (from) {
+      where.push("r.created_at >= ?");
+      params.push(`${from} 00:00:00`);
+    }
+    if (to) {
+      where.push("r.created_at < ?");
+      params.push(`${to} 23:59:59`);
+    }
+    const whereSql = where.length ? `WHERE ${where.join(" AND ")}` : "";
+
+    const [summaryRows] = await pool.query(
+      `SELECT COUNT(*) AS total,
+              SUM(r.status = 'Pending') AS pending,
+              SUM(r.status = 'Approved') AS approved,
+              SUM(r.status = 'Rejected') AS rejected,
+              SUM(r.status = 'Flagged') AS flagged,
+              ROUND(AVG(r.amount_paid), 2) AS average_paid,
+              ROUND(AVG(r.waiting_days), 1) AS average_wait,
+              ROUND(AVG(r.visit_count), 1) AS average_visits,
+              SUM(r.visit_count > 1) AS repeated_visit_reports
+       FROM reports r
+       JOIN offices o ON o.id = r.office_id
+       JOIN services s ON s.id = r.service_id
+       ${whereSql}`,
+      params
+    );
+    const [officeRows] = await pool.query(
+      `SELECT o.id, o.name, o.division, o.district, o.upazila, COUNT(*) AS report_count,
+              SUM(r.status = 'Approved') AS approved_count
+       FROM reports r
+       JOIN offices o ON o.id = r.office_id
+       JOIN services s ON s.id = r.service_id
+       ${whereSql}
+       GROUP BY o.id, o.name, o.division, o.district, o.upazila
+       ORDER BY report_count DESC, o.name
+       LIMIT 100`,
+      params
+    );
+    const [serviceRows] = await pool.query(
+      `SELECT s.id, s.name, o.id AS office_id, o.name AS office_name,
+              COUNT(*) AS report_count, SUM(r.status = 'Approved') AS approved_count
+       FROM reports r
+       JOIN offices o ON o.id = r.office_id
+       JOIN services s ON s.id = r.service_id
+       ${whereSql}
+       GROUP BY s.id, s.name, o.id, o.name
+       ORDER BY report_count DESC, s.name
+       LIMIT 100`,
+      params
+    );
+    const [locationRows] = await pool.query(
+      `SELECT o.division, o.district, COALESCE(o.upazila, '') AS upazila,
+              COUNT(*) AS report_count, SUM(r.status = 'Approved') AS approved_count
+       FROM reports r
+       JOIN offices o ON o.id = r.office_id
+       JOIN services s ON s.id = r.service_id
+       ${whereSql}
+       GROUP BY o.division, o.district, o.upazila
+       ORDER BY report_count DESC, o.division, o.district, o.upazila
+       LIMIT 100`,
+      params
+    );
+    const trendFormat = granularity === "day"
+      ? "%Y-%m-%d"
+      : granularity === "week"
+        ? "%Y-%u"
+        : "%Y-%m";
+    const [trendRows] = await pool.query(
+      `SELECT DATE_FORMAT(r.created_at, ?) AS period, COUNT(*) AS report_count,
+              SUM(r.status = 'Approved') AS approved_count,
+              ROUND(AVG(r.amount_paid), 2) AS average_paid,
+              ROUND(AVG(r.waiting_days), 1) AS average_wait
+       FROM reports r
+       JOIN offices o ON o.id = r.office_id
+       JOIN services s ON s.id = r.service_id
+       ${whereSql}
+       GROUP BY period
+       ORDER BY period`,
+      [trendFormat, ...params]
+    );
+    const [officeFilter, serviceFilter, locationFilter] = await Promise.all([
+      pool.query("SELECT id, name, division, district, upazila FROM offices WHERE is_active = 1 ORDER BY name LIMIT 300"),
+      pool.query("SELECT id, name, office_id FROM services WHERE is_active = 1 ORDER BY name LIMIT 300"),
+      pool.query("SELECT division, district, upazila FROM offices WHERE is_active = 1 GROUP BY division, district, upazila ORDER BY division, district, upazila"),
+    ]);
+
+    const summary = summaryRows[0];
+    res.json({
+      filters: {
+        offices: officeFilter[0],
+        services: serviceFilter[0],
+        locations: locationFilter[0],
+      },
+      summary: {
+        total: Number(summary.total),
+        pending: Number(summary.pending || 0),
+        approved: Number(summary.approved || 0),
+        rejected: Number(summary.rejected || 0),
+        flagged: Number(summary.flagged || 0),
+        average_paid: summary.average_paid === null ? null : Number(summary.average_paid),
+        average_wait: summary.average_wait === null ? null : Number(summary.average_wait),
+        average_visits: summary.average_visits === null ? null : Number(summary.average_visits),
+        repeated_visit_reports: Number(summary.repeated_visit_reports || 0),
+      },
+      by_office: officeRows.map((r) => ({ ...r, report_count: Number(r.report_count), approved_count: Number(r.approved_count || 0) })),
+      by_service: serviceRows.map((r) => ({ ...r, report_count: Number(r.report_count), approved_count: Number(r.approved_count || 0) })),
+      by_location: locationRows.map((r) => ({ ...r, report_count: Number(r.report_count), approved_count: Number(r.approved_count || 0) })),
+      trend: trendRows.map((r) => ({
+        period: r.period,
+        report_count: Number(r.report_count),
+        approved_count: Number(r.approved_count || 0),
+        average_paid: r.average_paid === null ? null : Number(r.average_paid),
+        average_wait: r.average_wait === null ? null : Number(r.average_wait),
+      })),
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
 module.exports = {
   listOffices,
   getOffice,
@@ -288,4 +452,5 @@ module.exports = {
   createService,
   updateService,
   setServiceActive,
+  reportStatistics,
 };

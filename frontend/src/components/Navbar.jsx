@@ -34,6 +34,7 @@ export default function Navbar() {
           {user && <NavLink to="/report/new" className={linkClass}>Submit Report</NavLink>}
           {user && <NavLink to="/my-reports" className={linkClass}>My Reports</NavLink>}
           {user?.role === "admin" && <NavLink to="/admin" className={linkClass}>Admin</NavLink>}
+          {user?.role === "admin" && <NavLink to="/admin/reports" className={linkClass}>Statistics</NavLink>}
 
           {user ? (
             <>
