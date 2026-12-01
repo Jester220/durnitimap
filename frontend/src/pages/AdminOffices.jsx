@@ -41,7 +41,10 @@ export default function AdminOffices() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="font-display text-3xl font-bold text-forest">Admin: Offices</h1>
-        <Link to="/admin/offices/new" className="btn btn-primary btn-sm">Add office</Link>
+        <div className="flex gap-2">
+          <Link to="/admin/reports" className="btn btn-light btn-sm">Report statistics</Link>
+          <Link to="/admin/offices/new" className="btn btn-primary btn-sm">Add office</Link>
+        </div>
       </div>
 
       <form

@@ -7,6 +7,7 @@ const router = express.Router();
 
 router.use(auth, requireRole("admin"));
 
+router.get("/report-statistics", c.reportStatistics);
 router.get("/offices", c.listOffices);
 router.post("/offices", c.createOffice);
 router.get("/offices/:id", c.getOffice);
