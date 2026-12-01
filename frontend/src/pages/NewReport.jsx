@@ -1,11 +1,18 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { apiFetch } from "../api/client";
 
+const MAX_PHOTOS = 3;
+const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
+const ALLOWED_PHOTO_TYPES = ["image/jpeg", "image/png", "image/webp"];
+
 export default function NewReport() {
   const [params] = useSearchParams();
+  const officeParam = params.get("office") || "";
+  const serviceParam = params.get("service") || "";
   const [offices, setOffices] = useState([]);
   const [services, setServices] = useState([]);
+  const [loadedKey, setLoadedKey] = useState("");
   const [form, setForm] = useState({
     office_id: "",
     service_id: "",
@@ -16,50 +23,74 @@ export default function NewReport() {
   });
   const [errors, setErrors] = useState({});
   const [error, setError] = useState("");
-  const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
+  const [photos, setPhotos] = useState([]);
+  const [photoPreviews, setPhotoPreviews] = useState([]);
+  const requestKey = `${officeParam}:${serviceParam}`;
+  const loading = loadedKey !== requestKey;
 
-  async function loadServices(officeId) {
-    if (!officeId) {
-      setServices([]);
-      return;
-    }
-    try {
-      const d = await apiFetch(`/offices/${officeId}`);
-      setServices(d.services);
-    } catch {
-      setServices([]);
-    }
-  }
+  useEffect(() => {
+    const urls = photos.map((photo) => URL.createObjectURL(photo));
+    setPhotoPreviews(urls);
+    return () => urls.forEach((url) => URL.revokeObjectURL(url));
+  }, [photos]);
+
+  const loadServices = useCallback(async (officeId) => {
+    if (!officeId) return [];
+    const d = await apiFetch(`/offices/${officeId}`);
+    return d.services;
+  }, []);
 
  
   useEffect(() => {
+    let cancelled = false;
     async function start() {
       try {
         const d = await apiFetch("/offices?limit=30");
+        const nextServices = await loadServices(officeParam);
+        if (cancelled) return;
         setOffices(d.offices);
-        const officeId = params.get("office");
-        if (officeId) {
-          setForm((f) => ({ ...f, office_id: officeId, service_id: params.get("service") || "" }));
-          await loadServices(officeId);
-        }
+        setServices(nextServices);
+        setForm((f) => ({ ...f, office_id: officeParam, service_id: serviceParam }));
+        setError("");
       } catch (err) {
-        setError(err.message);
+        if (!cancelled) setError(err.message);
       } finally {
-        setLoading(false);
+        if (!cancelled) setLoadedKey(requestKey);
       }
     }
     start();
-  
-  }, []);
+    return () => { cancelled = true; };
+  }, [loadServices, officeParam, serviceParam, requestKey]);
 
   const change = (e) => setForm({ ...form, [e.target.name]: e.target.value });
+
+  function choosePhotos(e) {
+    const selected = Array.from(e.target.files || []);
+    e.target.value = "";
+    const nextPhotos = [...photos, ...selected];
+    let photoError = "";
+    if (nextPhotos.length > MAX_PHOTOS) {
+      photoError = `You can attach up to ${MAX_PHOTOS} photos`;
+    } else if (nextPhotos.some((photo) => photo.size > MAX_PHOTO_BYTES)) {
+      photoError = "Each photo must be 5 MB or smaller";
+    } else if (nextPhotos.some((photo) => !ALLOWED_PHOTO_TYPES.includes(photo.type))) {
+      photoError = "Only JPG, PNG or WebP photos are allowed";
+    }
+
+    setErrors((current) => ({ ...current, photos: photoError }));
+    if (!photoError) setPhotos(nextPhotos);
+  }
 
   function chooseOffice(e) {
     const officeId = e.target.value;
     setForm({ ...form, office_id: officeId, service_id: "" });
-    loadServices(officeId);
+    setServices([]);
+    setError("");
+    loadServices(officeId)
+      .then(setServices)
+      .catch((err) => setError(err.message));
   }
 
   function validate() {
@@ -83,7 +114,7 @@ export default function NewReport() {
   async function handleSubmit(e) {
     e.preventDefault();
     setError("");
-        const found = validate();
+    const found = validate();
     setErrors(found);
     if (Object.keys(found).length > 0) {
       setError("Please fix the highlighted fields below.");
@@ -91,7 +122,10 @@ export default function NewReport() {
     }
     setBusy(true);
     try {
-      await apiFetch("/reports", { method: "POST", body: form });
+      const body = new FormData();
+      Object.entries(form).forEach(([key, value]) => body.append(key, value));
+      photos.forEach((photo) => body.append("photos", photo));
+      await apiFetch("/reports", { method: "POST", body });
       setDone(true);
     } catch (err) {
       setErrors(err.errors || {});
@@ -182,6 +216,46 @@ export default function NewReport() {
           />
           <p className="text-xs text-stone-600">{form.description.length}/2000</p>
           {errors.description && <p className="field-error">{errors.description}</p>}
+        </div>
+
+        <div>
+          <label className="label" htmlFor="photos">Add proof photos (optional)</label>
+          <input
+            id="photos"
+            type="file"
+            className="input"
+            accept="image/jpeg,image/png,image/webp"
+            multiple
+            onChange={choosePhotos}
+            disabled={busy || photos.length >= MAX_PHOTOS}
+          />
+          <p className="text-xs text-stone-600 mt-1">
+            Up to {MAX_PHOTOS} JPG, PNG or WebP photos; 5 MB each. Photos are private to you and admins, and are not shown publicly.
+          </p>
+          {errors.photos && <p className="field-error">{errors.photos}</p>}
+          {photos.length > 0 && (
+            <div className="flex flex-wrap gap-3 mt-3">
+              {photos.map((photo, index) => (
+                <div key={`${photo.name}-${photo.lastModified}-${index}`} className="relative w-24 h-24 border-2 border-ink rounded-md overflow-hidden">
+                  {photoPreviews[index] && (
+                    <img src={photoPreviews[index]} alt={`Selected proof photo ${index + 1}`} className="w-full h-full object-cover" />
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPhotos((current) => current.filter((_, photoIndex) => photoIndex !== index));
+                      setErrors((current) => ({ ...current, photos: "" }));
+                    }}
+                    className="absolute top-1 right-1 bg-ink text-paper rounded-full w-6 h-6 text-sm font-bold leading-none cursor-pointer"
+                    aria-label={`Remove selected photo ${index + 1}`}
+                    disabled={busy}
+                  >
+                    ×
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
 
         <button className="btn btn-primary w-full" disabled={busy}>

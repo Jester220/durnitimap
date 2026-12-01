@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { apiFetch } from "../api/client";
+import EvidencePhoto from "../components/EvidencePhoto";
 
 const TABS = ["All", "Pending", "Approved", "Rejected", "Flagged"];
 
@@ -15,7 +16,7 @@ const STATUS_HELP = {
   Pending: "Waiting for review. Not public yet.",
   Approved: "Reviewed and shown publicly without your identity.",
   Rejected: "Not published after review.",
-  Flagged: "Marked for extra checking.",
+  Flagged: "Restricted and hidden from public view for moderation.",
 };
 
 const money = (n) => `৳ ${Number(n).toLocaleString("en-US")}`;
@@ -25,22 +26,42 @@ const formatDate = (d) =>
 export default function MyReports() {
   const [tab, setTab] = useState("All");
   const [data, setData] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const [loadedTab, setLoadedTab] = useState("");
   const [error, setError] = useState("");
+  const loading = loadedTab !== tab;
 
   useEffect(() => {
     let cancelled = false;
-    setLoading(true);
-    setError("");
     const path = tab === "All" ? "/reports/mine" : `/reports/mine?status=${tab}`;
     apiFetch(path)
-      .then((d) => !cancelled && setData(d))
+      .then((d) => {
+        if (cancelled) return;
+        setData(d);
+        setError("");
+      })
       .catch((err) => !cancelled && setError(err.message))
-      .finally(() => !cancelled && setLoading(false));
+      .finally(() => !cancelled && setLoadedTab(tab));
     return () => {
       cancelled = true;
     };
   }, [tab]);
+
+  async function removePhoto(reportId, photoId) {
+    try {
+      await apiFetch(`/reports/evidence/${photoId}`, { method: "DELETE" });
+      setData((current) => ({
+        ...current,
+        reports: current.reports.map((report) =>
+          report.id === reportId
+            ? { ...report, evidence: report.evidence.filter((photo) => photo.id !== photoId) }
+            : report
+        ),
+      }));
+      setError("");
+    } catch (err) {
+      setError(err.message);
+    }
+  }
 
   const total = data ? Object.values(data.counts).reduce((a, b) => a + b, 0) : 0;
   const countFor = (t) => (!data ? "" : t === "All" ? total : data.counts[t]);
@@ -60,7 +81,7 @@ export default function MyReports() {
         {TABS.map((t) => (
           <button
             key={t}
-            onClick={() => setTab(t)}
+            onClick={() => { setError(""); setTab(t); }}
             className={`btn btn-sm ${tab === t ? "btn-primary" : "btn-light"}`}
           >
             {t} {data ? `(${countFor(t)})` : ""}
@@ -107,6 +128,24 @@ export default function MyReports() {
               </div>
 
               <p className="whitespace-pre-line">{r.description}</p>
+              {r.evidence.length > 0 && (
+                <div>
+                  <h3 className="label">Private proof photos</h3>
+                  <div className="flex flex-wrap gap-3">
+                    {r.evidence.map((photo, index) => (
+                      <EvidencePhoto
+                        key={photo.id}
+                        id={photo.id}
+                        index={index + 1}
+                        onRemove={r.status === "Pending" ? () => removePhoto(r.id, photo.id) : undefined}
+                      />
+                    ))}
+                  </div>
+                  {r.status === "Pending" && (
+                    <p className="text-xs text-stone-600 mt-2">Photos can be removed until the report is reviewed.</p>
+                  )}
+                </div>
+              )}
               <p className="text-xs text-stone-600">Submitted on {formatDate(r.created_at)}</p>
             </div>
           ))}

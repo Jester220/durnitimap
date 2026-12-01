@@ -1,7 +1,94 @@
 const pool = require("../config/db");
+const crypto = require("crypto");
+const fs = require("fs");
+const path = require("path");
+const { EVIDENCE_DIR, MAX_PHOTOS } = require("../config/uploads");
+const { processImage } = require("../services/evidence");
 
+const FLAG_REASONS = [
+  "Personal information",
+  "Harassment or hate",
+  "Spam or irrelevant",
+  "False or harmful claim",
+  "Other",
+];
 
 const toNumber = (v) => (v === "" || v === null || v === undefined ? NaN : Number(v));
+const toId = (v) => {
+  const n = Number(v);
+  return Number.isInteger(n) && n > 0 ? n : null;
+};
+
+async function listPublicReports(req, res, next) {
+  try {
+    const page = req.query.page === undefined ? 1 : Number(req.query.page);
+    if (!Number.isInteger(page) || page < 1 || page > 100000) {
+      return res.status(400).json({ message: "Invalid page number" });
+    }
+
+    const pageSize = 20;
+    const offset = (page - 1) * pageSize;
+    const [[{ total }]] = await pool.query("SELECT COUNT(*) AS total FROM reports WHERE status = 'Approved'");
+    const [reports] = await pool.query(
+      `SELECT r.id, r.amount_paid, r.waiting_days, r.visit_count, r.description, r.created_at,
+              o.id AS office_id, o.name AS office_name, s.name AS service_name
+       FROM reports r
+       JOIN offices o ON o.id = r.office_id
+       JOIN services s ON s.id = r.service_id
+       WHERE r.status = 'Approved'
+       ORDER BY r.created_at DESC, r.id DESC
+       LIMIT ? OFFSET ?`,
+      [pageSize, offset]
+    );
+
+    res.json({
+      reports: reports.map((r) => ({ ...r, amount_paid: Number(r.amount_paid) })),
+      page,
+      page_size: pageSize,
+      total: Number(total),
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function flagReport(req, res, next) {
+  try {
+    const id = toId(req.params.id);
+    if (!id) return res.status(400).json({ message: "Invalid report id" });
+
+    const reason = String(req.body?.reason ?? "").trim();
+    const details = String(req.body?.details ?? "").trim();
+    if (!FLAG_REASONS.includes(reason)) {
+      return res.status(400).json({ message: "Select a valid reason" });
+    }
+    if (details.length > 500) {
+      return res.status(400).json({ message: "Additional details must be 500 characters or fewer" });
+    }
+
+    const [reports] = await pool.query(
+      "SELECT id FROM reports WHERE id = ? AND status = 'Approved'",
+      [id]
+    );
+    if (reports.length === 0) return res.status(404).json({ message: "Published report not found" });
+
+    try {
+      await pool.query(
+        "INSERT INTO report_flags (report_id, user_id, reason, details) VALUES (?, ?, ?, ?)",
+        [id, req.user.id, reason, details || null]
+      );
+    } catch (err) {
+      if (err.code === "ER_DUP_ENTRY") {
+        return res.status(409).json({ message: "You have already reported this content" });
+      }
+      throw err;
+    }
+
+    res.status(201).json({ message: "Thanks. An admin will review this report." });
+  } catch (err) {
+    next(err);
+  }
+}
 
 async function createReport(req, res, next) {
   try {
@@ -41,7 +128,7 @@ async function createReport(req, res, next) {
       });
     }
 
-    
+
     const [[{ recent }]] = await pool.query(
       "SELECT COUNT(*) AS recent FROM reports WHERE user_id = ? AND created_at > NOW() - INTERVAL 1 DAY",
       [req.user.id]
@@ -50,19 +137,83 @@ async function createReport(req, res, next) {
       return res.status(429).json({ message: "Daily report limit reached. Please try again tomorrow." });
     }
 
-    const [result] = await pool.query(
-      `INSERT INTO reports (user_id, office_id, service_id, amount_paid, waiting_days, visit_count, description)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`,
-      [req.user.id, officeId, serviceId, amountPaid, waitingDays, visitCount, description]
-    );
+    const files = Array.isArray(req.files) ? req.files : [];
+    if (files.length > MAX_PHOTOS) {
+      return res.status(400).json({
+        message: "Please fix the errors",
+        errors: { photos: `You can attach up to ${MAX_PHOTOS} photos` },
+      });
+    }
+    const photos = [];
+    try {
+      for (const file of files) photos.push(await processImage(file.buffer));
+    } catch (err) {
+      if (err.code === "BAD_IMAGE") {
+        return res.status(400).json({
+          message: "Please fix the errors",
+          errors: { photos: err.message },
+        });
+      }
+      throw err;
+    }
+
+    const connection = await pool.getConnection();
+    const savedFiles = [];
+    let reportId;
+    let transactionStarted = false;
+    try {
+      await connection.beginTransaction();
+      transactionStarted = true;
+      const [result] = await connection.query(
+        `INSERT INTO reports (user_id, office_id, service_id, amount_paid, waiting_days, visit_count, description)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        [req.user.id, officeId, serviceId, amountPaid, waitingDays, visitCount, description]
+      );
+      reportId = result.insertId;
+
+      for (const photo of photos) {
+        const fileName = `${crypto.randomBytes(16).toString("hex")}.jpg`;
+        const filePath = path.join(EVIDENCE_DIR, fileName);
+        await fs.promises.writeFile(filePath, photo.buffer, { flag: "wx" });
+        savedFiles.push(filePath);
+        await connection.query(
+          `INSERT INTO report_evidence (report_id, file_name, mime_type, size_bytes, width, height)
+           VALUES (?, ?, ?, ?, ?, ?)`,
+          [reportId, fileName, photo.mime, photo.size, photo.width, photo.height]
+        );
+      }
+
+      await connection.commit();
+      transactionStarted = false;
+    } catch (err) {
+      if (transactionStarted) {
+        try {
+          await connection.rollback();
+        } catch (rollbackError) {
+          console.error("Could not roll back report and evidence upload:", rollbackError);
+        }
+      }
+      for (const filePath of savedFiles) {
+        try {
+          await fs.promises.unlink(filePath);
+        } catch (cleanupError) {
+          if (cleanupError.code !== "ENOENT") {
+            console.error("Could not remove an incomplete evidence upload:", cleanupError);
+          }
+        }
+      }
+      throw err;
+    } finally {
+      connection.release();
+    }
 
     res.status(201).json({
       message: "Report submitted. It will appear publicly only after review.",
-      report: { id: result.insertId, status: "Pending" },
+      report: { id: reportId, status: "Pending", photo_count: photos.length },
     });
   } catch (err) {
     next(err);
   }
 }
 
-module.exports = { createReport };
+module.exports = { createReport, listPublicReports, flagReport, FLAG_REASONS };
