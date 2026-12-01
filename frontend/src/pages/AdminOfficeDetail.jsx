@@ -7,22 +7,26 @@ const money = (n) => `৳ ${Number(n).toLocaleString("en-US")}`;
 export default function AdminOfficeDetail() {
   const { id } = useParams();
   const [data, setData] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const [loadedKey, setLoadedKey] = useState("");
   const [error, setError] = useState("");
   const [reload, setReload] = useState(0);
+  const requestKey = `${id}:${reload}`;
+  const loading = loadedKey !== requestKey;
 
   useEffect(() => {
     let cancelled = false;
-    setLoading(true);
-    setError("");
     apiFetch(`/admin/offices/${id}`)
-      .then((d) => !cancelled && setData(d))
+      .then((d) => {
+        if (cancelled) return;
+        setData(d);
+        setError("");
+      })
       .catch((err) => !cancelled && setError(err.message))
-      .finally(() => !cancelled && setLoading(false));
+      .finally(() => !cancelled && setLoadedKey(requestKey));
     return () => {
       cancelled = true;
     };
-  }, [id, reload]);
+  }, [id, reload, requestKey]);
 
   async function toggleService(s) {
     const action = s.is_active ? "deactivate" : "restore";
@@ -39,7 +43,7 @@ export default function AdminOfficeDetail() {
   }
 
   if (loading) return <p className="text-center py-10">Loading...</p>;
-  if (!data) {
+  if (error || !data) {
     return (
       <div className="space-y-4">
         <div className="alert-error">{error || "Office not found"}</div>
@@ -100,7 +104,7 @@ export default function AdminOfficeDetail() {
             {s.official_fee === null ? "Not set" : money(s.official_fee)}
             {" · "}
             <span className="font-semibold">Processing:</span>{" "}
-            {s.processing_days ? `${s.processing_days} days` : "Not set"}
+            {s.processing_days != null   ? `${s.processing_days} days`   : "Not set"}
           </p>
           {s.required_documents && (
             <p className="text-sm whitespace-pre-line">

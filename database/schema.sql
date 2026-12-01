@@ -61,6 +61,10 @@ CREATE TABLE reports (
   waiting_days INT NOT NULL DEFAULT 0,
   visit_count  INT NOT NULL DEFAULT 1,
   description  TEXT NOT NULL,
+  verification_score TINYINT UNSIGNED NULL,
+  evidence_score TINYINT UNSIGNED NULL,
+  completeness_score TINYINT UNSIGNED NULL,
+  user_information_score TINYINT UNSIGNED NULL,
   status       ENUM('Pending','Approved','Rejected','Flagged') NOT NULL DEFAULT 'Pending',
   created_at   TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   updated_at   TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -69,4 +73,19 @@ CREATE TABLE reports (
   FOREIGN KEY (service_id) REFERENCES services(id) ON DELETE RESTRICT,
   INDEX idx_report_user (user_id),
   INDEX idx_report_service_status (service_id, status)
+);
+
+CREATE TABLE report_flags (
+  id         INT AUTO_INCREMENT PRIMARY KEY,
+  report_id  INT NOT NULL,
+  user_id    INT NOT NULL,
+  reason     ENUM('Personal information','Harassment or hate','Spam or irrelevant','False or harmful claim','Other') NOT NULL,
+  details    VARCHAR(500) NULL,
+  status     ENUM('Pending','Reviewed','Dismissed') NOT NULL DEFAULT 'Pending',
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  FOREIGN KEY (report_id) REFERENCES reports(id) ON DELETE CASCADE,
+  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+  UNIQUE KEY uq_report_flag_user (report_id, user_id),
+  INDEX idx_report_flags_status_report (status, report_id)
 );
