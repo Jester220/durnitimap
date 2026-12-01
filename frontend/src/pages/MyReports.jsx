@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { apiFetch } from "../api/client";
 import EvidencePhoto from "../components/EvidencePhoto";
+import VerificationScore from "../components/VerificationScore";
 
 const TABS = ["All", "Pending", "Approved", "Rejected", "Flagged"];
 
@@ -128,6 +129,7 @@ export default function MyReports() {
               </div>
 
               <p className="whitespace-pre-line">{r.description}</p>
+              <VerificationScore report={r} />
               {r.evidence.length > 0 && (
                 <div>
                   <h3 className="label">Private proof photos</h3>

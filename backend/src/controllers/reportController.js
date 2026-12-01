@@ -4,6 +4,7 @@ const fs = require("fs");
 const path = require("path");
 const { EVIDENCE_DIR, MAX_PHOTOS } = require("../config/uploads");
 const { processImage } = require("../services/evidence");
+const { calculateVerificationScore } = require("../services/reportVerification");
 
 const FLAG_REASONS = [
   "Personal information",
@@ -161,13 +162,28 @@ async function createReport(req, res, next) {
     const savedFiles = [];
     let reportId;
     let transactionStarted = false;
+    const verification = calculateVerificationScore({
+      description,
+      evidenceCount: photos.length,
+      officeId,
+      serviceId,
+      amountPaid,
+      waitingDays,
+      visitCount,
+    });
     try {
       await connection.beginTransaction();
       transactionStarted = true;
       const [result] = await connection.query(
-        `INSERT INTO reports (user_id, office_id, service_id, amount_paid, waiting_days, visit_count, description)
-         VALUES (?, ?, ?, ?, ?, ?, ?)`,
-        [req.user.id, officeId, serviceId, amountPaid, waitingDays, visitCount, description]
+        `INSERT INTO reports
+           (user_id, office_id, service_id, amount_paid, waiting_days, visit_count, description,
+            verification_score, evidence_score, completeness_score, user_information_score)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          req.user.id, officeId, serviceId, amountPaid, waitingDays, visitCount, description,
+          verification.verification_score, verification.evidence_score,
+          verification.completeness_score, verification.user_information_score,
+        ]
       );
       reportId = result.insertId;
 
@@ -209,7 +225,7 @@ async function createReport(req, res, next) {
 
     res.status(201).json({
       message: "Report submitted. It will appear publicly only after review.",
-      report: { id: reportId, status: "Pending", photo_count: photos.length },
+      report: { id: reportId, status: "Pending", photo_count: photos.length, ...verification },
     });
   } catch (err) {
     next(err);

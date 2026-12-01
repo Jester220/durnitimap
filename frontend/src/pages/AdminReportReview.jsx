@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { apiFetch } from "../api/client";
 import EvidencePhoto from "../components/EvidencePhoto";
+import VerificationScore from "../components/VerificationScore";
 import { money } from "../module2/format";
 
 const FILTERS = [
@@ -106,6 +107,7 @@ export default function AdminReportReview() {
                 <p><span className="font-semibold">Visits:</span> {report.visit_count}</p>
               </div>
               <p className="whitespace-pre-line break-words">{report.description}</p>
+              <VerificationScore report={report} />
               {report.evidence.length > 0 && (
                 <section aria-label="Private proof photos">
                   <h3 className="label">Private proof photos</h3>
