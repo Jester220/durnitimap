@@ -2,6 +2,7 @@ const pool = require("../config/db");
 const fs = require("fs");
 const path = require("path");
 const { EVIDENCE_DIR } = require("../config/uploads");
+const { calculateVerificationScore } = require("../services/reportVerification");
 
 const REPORT_STATUSES = ["Pending", "Approved", "Rejected", "Flagged"];
 const DIVISIONS = ["Barishal", "Chattogram", "Dhaka", "Khulna", "Mymensingh", "Rajshahi", "Rangpur", "Sylhet"];
@@ -461,7 +462,8 @@ async function listReportsForReview(req, res, next) {
     const params = flaggedOnly ? [] : [status];
     const [reports] = await pool.query(
       `SELECT r.id, r.amount_paid, r.waiting_days, r.visit_count, r.description, r.status, r.created_at,
-              o.id AS office_id, o.name AS office_name, s.name AS service_name,
+              r.verification_score, r.evidence_score, r.completeness_score, r.user_information_score,
+              o.id AS office_id, o.name AS office_name, s.id AS service_id, s.name AS service_name,
               (SELECT COUNT(*) FROM report_flags f WHERE f.report_id = r.id AND f.status = 'Pending') AS pending_flag_count
        FROM reports r
        JOIN offices o ON o.id = r.office_id
@@ -502,13 +504,33 @@ async function listReportsForReview(req, res, next) {
     }
 
     res.json({
-      reports: reports.map((r) => ({
-        ...r,
-        amount_paid: Number(r.amount_paid),
-        pending_flag_count: Number(r.pending_flag_count),
-        flags: flagsByReport.get(r.id) || [],
-        evidence: evidenceByReport.get(r.id) || [],
-      })),
+      reports: reports.map((r) => {
+        const photos = evidenceByReport.get(r.id) || [];
+        const verification = r.verification_score === null
+          ? calculateVerificationScore({
+              description: r.description,
+              evidenceCount: photos.length,
+              officeId: Number(r.office_id),
+              serviceId: Number(r.service_id),
+              amountPaid: Number(r.amount_paid),
+              waitingDays: Number(r.waiting_days),
+              visitCount: Number(r.visit_count),
+            })
+          : {
+              verification_score: Number(r.verification_score),
+              evidence_score: Number(r.evidence_score),
+              completeness_score: Number(r.completeness_score),
+              user_information_score: Number(r.user_information_score),
+            };
+        return {
+          ...r,
+          amount_paid: Number(r.amount_paid),
+          pending_flag_count: Number(r.pending_flag_count),
+          flags: flagsByReport.get(r.id) || [],
+          evidence: photos,
+          ...verification,
+        };
+      }),
     });
   } catch (err) {
     next(err);

@@ -1,4 +1,5 @@
 const pool = require("../config/db");
+const { calculateVerificationScore } = require("../services/reportVerification");
 
 const STATUSES = ["Pending", "Approved", "Rejected", "Flagged"];
 
@@ -20,7 +21,8 @@ async function getMyReports(req, res, next) {
 
     const [rows] = await pool.query(
       `SELECT r.id, r.amount_paid, r.waiting_days, r.visit_count, r.description,
-              r.status, r.created_at,
+              r.status, r.created_at, r.verification_score, r.evidence_score,
+              r.completeness_score, r.user_information_score,
               o.id AS office_id, o.name AS office_name,
               s.id AS service_id, s.name AS service_name
        FROM reports r
@@ -55,11 +57,31 @@ async function getMyReports(req, res, next) {
       counts[c.status] = c.total;
     });
 
-    const reports = rows.map((r) => ({
-      ...r,
-      amount_paid: Number(r.amount_paid),
-      evidence: evidenceByReport.get(r.id) || [],
-    }));
+    const reports = rows.map((r) => {
+      const photos = evidenceByReport.get(r.id) || [];
+      const verification = r.verification_score === null
+        ? calculateVerificationScore({
+            description: r.description,
+            evidenceCount: photos.length,
+            officeId: Number(r.office_id),
+            serviceId: Number(r.service_id),
+            amountPaid: Number(r.amount_paid),
+            waitingDays: Number(r.waiting_days),
+            visitCount: Number(r.visit_count),
+          })
+        : {
+            verification_score: Number(r.verification_score),
+            evidence_score: Number(r.evidence_score),
+            completeness_score: Number(r.completeness_score),
+            user_information_score: Number(r.user_information_score),
+          };
+      return {
+        ...r,
+        amount_paid: Number(r.amount_paid),
+        evidence: photos,
+        ...verification,
+      };
+    });
     res.json({ reports, counts });
   } catch (err) {
     next(err);
