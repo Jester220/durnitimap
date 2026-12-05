@@ -1,53 +1,235 @@
-@import url("https://fonts.googleapis.com/css2?family=Fraunces:wght@600;700&family=Hind+Siliguri:wght@400;500;600;700&display=swap");
+@import url("https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Hind+Siliguri:wght@400;500;600;700&display=swap");
 @import "tailwindcss";
 
 @theme {
-  --color-paper: #fbf6ea;
-  --color-ink: #1c1917;
-  --color-forest: #0b3d2e;
-  --color-forest-soft: #e3efe8;
-  --color-signal: #d62839;
-  --color-ochre: #c9a227;
-  --font-display: "Fraunces", Georgia, serif;
+  --color-paper: #f5f7f3;
+  --color-ink: #17231f;
+  --color-forest: #123d32;
+  --color-forest-soft: #e7f0eb;
+  --color-signal: #bd3b3e;
+  --color-ochre: #bd913f;
+  --font-display: "DM Sans", "Hind Siliguri", system-ui, sans-serif;
   --font-sans: "Hind Siliguri", system-ui, sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  scroll-behavior: smooth;
 }
 
 body {
   @apply bg-paper text-ink font-sans antialiased;
+  min-width: 320px;
+  background-image:
+    radial-gradient(ellipse at 12% 0%, rgba(35, 105, 78, 0.065), transparent 34rem),
+    radial-gradient(ellipse at 95% 38%, rgba(189, 145, 63, 0.055), transparent 28rem);
 }
 
-@layer components {
-  .card {
-    @apply bg-white border-2 border-ink rounded-md p-5 shadow-[4px_4px_0_0_var(--color-forest)];
-  }
-  .btn {
-    @apply inline-flex items-center justify-center gap-2 rounded-md border-2 border-ink px-4 py-2 font-semibold transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed;
-  }
-  .btn-sm {
-    @apply px-3 py-1 text-sm;
-  }
-  .btn-primary {
-    @apply bg-forest text-paper hover:bg-ink;
-  }
-  .btn-light {
-    @apply bg-white text-ink hover:bg-forest-soft;
-  }
-  .input {
-    @apply w-full rounded-md border-2 border-ink bg-white px-3 py-2 focus:outline-none focus:ring-4 focus:ring-ochre/50;
-  }
-  .label {
-    @apply block text-sm font-semibold mb-1;
-  }
-  .field-error {
-    @apply text-sm text-signal mt-1;
-  }
-  .alert-error {
-    @apply rounded-md border-2 border-signal bg-red-50 text-signal px-3 py-2 text-sm font-semibold;
-  }
-  .badge-official {
-    @apply inline-block bg-forest-soft text-forest border border-forest rounded px-2 py-0.5 text-xs font-semibold uppercase tracking-wide;
-  }
-  .badge-reported {
-    @apply inline-block bg-amber-50 text-amber-900 border border-ochre rounded px-2 py-0.5 text-xs font-semibold uppercase tracking-wide;
+::selection {
+  color: #fff;
+  background: #17644d;
+}
+
+a {
+  @apply no-underline decoration-forest/40 underline-offset-4 transition-colors;
+}
+
+a:hover {
+  @apply decoration-forest;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+}
+
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+summary:focus-visible {
+  outline: 3px solid rgba(189, 145, 63, 0.75);
+  outline-offset: 3px;
+}
+
+.site-header {
+  @apply sticky top-0 z-30 border-b border-forest/10 bg-paper/90 backdrop-blur-xl;
+  box-shadow: 0 5px 24px rgba(17, 47, 37, 0.045);
+}
+
+.brand-link {
+  @apply no-underline;
+}
+
+.primary-navigation {
+  animation: menu-reveal 180ms ease-out both;
+}
+
+.page-content {
+  animation: page-reveal 360ms ease-out both;
+}
+
+.hero-shell {
+  @apply relative isolate overflow-hidden rounded-[2rem] border border-white/10 bg-[#102e27] text-white;
+  box-shadow: 0 24px 70px rgba(15, 47, 37, 0.18);
+}
+
+.hero-shell::before {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background:
+    radial-gradient(ellipse at 78% 20%, rgba(64, 154, 111, 0.28), transparent 32%),
+    radial-gradient(ellipse at 12% 100%, rgba(20, 112, 82, 0.24), transparent 42%),
+    linear-gradient(120deg, transparent 52%, rgba(255, 255, 255, 0.035));
+  content: "";
+}
+
+.hero-grid {
+  background-image: linear-gradient(rgba(255, 255, 255, 0.035) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.035) 1px, transparent 1px);
+  background-size: 44px 44px;
+  mask-image: linear-gradient(135deg, transparent 15%, black 70%);
+}
+
+.hero-orbit {
+  animation: orbit-drift 18s ease-in-out infinite alternate;
+}
+
+.hero-panel {
+  @apply rounded-2xl border border-white/15 bg-white/[0.08] p-5 backdrop-blur-md;
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.13);
+}
+
+.section-eyebrow {
+  @apply text-xs font-bold uppercase tracking-[0.16em] text-forest;
+}
+
+.card {
+  @apply rounded-2xl border border-white/90 bg-white/85 p-5 shadow-[0_8px_28px_rgba(20,48,38,0.06)] backdrop-blur-sm transition-[box-shadow,border-color,transform] duration-200;
+}
+
+.card:hover {
+  @apply border-forest/15 shadow-[0_14px_36px_rgba(20,48,38,0.1)];
+}
+
+.btn {
+  @apply inline-flex min-h-10 items-center justify-center gap-2 rounded-xl border border-transparent px-4 py-2 font-semibold transition-[background-color,border-color,color,box-shadow,transform] duration-200 cursor-pointer disabled:cursor-not-allowed disabled:opacity-55;
+}
+
+.btn:not(:disabled):active {
+  transform: translateY(1px);
+}
+
+.btn-sm {
+  @apply min-h-9 rounded-lg px-3 py-1 text-sm;
+}
+
+.btn-primary {
+  @apply border-forest bg-forest text-white shadow-[0_4px_12px_rgba(18,61,50,0.16)] hover:border-[#0a2b23] hover:bg-[#0a2b23] hover:shadow-[0_7px_18px_rgba(18,61,50,0.2)];
+}
+
+.btn-light {
+  @apply border-forest/15 bg-white text-forest shadow-sm hover:border-forest/30 hover:bg-forest-soft;
+}
+
+.input {
+  @apply w-full rounded-xl border border-stone-300 bg-white px-3.5 py-2.5 text-ink shadow-sm transition-[border-color,box-shadow] duration-150 placeholder:text-stone-400 focus:border-forest focus:outline-none focus:ring-4 focus:ring-forest/10 disabled:cursor-not-allowed disabled:bg-stone-100;
+}
+
+textarea.input {
+  resize: vertical;
+}
+
+table {
+  border-collapse: separate;
+  border-spacing: 0;
+}
+
+tbody tr {
+  transition: background-color 140ms ease;
+}
+
+tbody tr:hover {
+  background-color: rgba(231, 240, 235, 0.55);
+}
+
+.label {
+  @apply mb-1.5 block text-sm font-semibold text-ink;
+}
+
+.field-error {
+  @apply mt-1 text-sm font-medium text-signal;
+}
+
+.alert-error {
+  @apply rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-signal;
+}
+
+.badge-official {
+  @apply inline-flex items-center gap-1 rounded-full border border-forest/15 bg-forest-soft px-2.5 py-1 text-xs font-bold tracking-wide text-forest;
+}
+
+.badge-reported {
+  @apply inline-flex items-center gap-1 rounded-full border border-ochre/30 bg-amber-50 px-2.5 py-1 text-xs font-bold tracking-wide text-amber-900;
+}
+
+.leaflet-popup-content-wrapper,
+.leaflet-popup-tip {
+  background: #fff;
+}
+
+.leaflet-popup-content-wrapper {
+  border: 1px solid rgba(18, 61, 50, 0.12);
+  border-radius: 16px;
+  box-shadow: 0 12px 36px rgba(19, 42, 34, 0.18);
+}
+
+.leaflet-popup-content {
+  margin: 16px;
+  font-family: "Hind Siliguri", system-ui, sans-serif;
+}
+
+.leaflet-bar a,
+.leaflet-bar a:hover {
+  color: #123d32;
+}
+
+.leaflet-bar {
+  overflow: hidden;
+  border: 1px solid rgba(18, 61, 50, 0.16) !important;
+  border-radius: 10px;
+  box-shadow: 0 4px 14px rgba(19, 42, 34, 0.12) !important;
+}
+
+@keyframes page-reveal {
+  from { opacity: 0; transform: translateY(5px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes menu-reveal {
+  from { opacity: 0; transform: translateY(-5px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes orbit-drift {
+  from { transform: translate(0, 0) rotate(-5deg); }
+  to { transform: translate(-8px, 8px) rotate(5deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
   }
 }
