@@ -9,11 +9,11 @@ import { apiFetch } from "../../api/client";
 const BD_CENTER = [23.685, 90.356];
 
 const STATUS = {
-  none: { color: "#9ca3af", label: "No approved reports yet" },
-  few: { color: "#c9a227", label: "Too few approved reports for statistics" },
-  data: { color: "#57534e", label: "Reports available (no official fee to compare)" },
-  ok: { color: "#0b3d2e", label: "Reported cost near or below the official fee" },
-  above: { color: "#d62839", label: "Reported cost more than 10% above the official fee" },
+  none: { color: "#8b9992", label: "No approved reports yet" },
+  few: { color: "#bd913f", label: "Too few approved reports for statistics" },
+  data: { color: "#60756b", label: "Reports available (no official fee to compare)" },
+  ok: { color: "#176b54", label: "Reported cost near or below the official fee" },
+  above: { color: "#bd3b3e", label: "Reported cost more than 10% above the official fee" },
 };
 
 function statusOf(o) {
@@ -25,13 +25,13 @@ function statusOf(o) {
 }
 
 function makeIcon(status, count, active) {
-  const ring = active ? "0 0 0 4px rgba(201,162,39,.65)," : "";
+  const ring = active ? "0 0 0 4px rgba(189,145,63,.55)," : "";
   return L.divIcon({
     className: "",
-    iconSize: [34, 34],
-    iconAnchor: [17, 17],
-    popupAnchor: [0, -18],
-    html: `<div style="width:34px;height:34px;border-radius:50%;background:${STATUS[status].color};border:3px solid #fff;box-shadow:${ring}0 1px 5px rgba(0,0,0,.45);color:#fff;font:700 13px/28px 'Hind Siliguri',sans-serif;text-align:center;">${count > 0 ? count : ""}</div>`,
+    iconSize: [36, 36],
+    iconAnchor: [18, 18],
+    popupAnchor: [0, -20],
+    html: `<div style="width:36px;height:36px;border-radius:50%;background:${STATUS[status].color};border:3px solid #fff;box-shadow:${ring}0 3px 10px rgba(15,35,27,.3);color:#fff;font:700 13px/30px 'Hind Siliguri',sans-serif;text-align:center;">${count > 0 ? count : ""}</div>`,
   });
 }
 
@@ -200,7 +200,7 @@ export default function MapPage() {
 
       <div className="grid gap-5 lg:grid-cols-3">
         <div className="lg:col-span-2 space-y-3">
-          <div className="relative border-2 border-ink rounded-md overflow-hidden shadow-[4px_4px_0_0_var(--color-forest)]" style={{ height: 560 }}>
+          <div className="relative overflow-hidden rounded-2xl border border-white shadow-[0_12px_36px_rgba(20,48,38,0.12)]" style={{ height: 560 }}>
             <MapContainer center={BD_CENTER} zoom={7} scrollWheelZoom style={{ height: "100%", width: "100%" }}>
               <TileLayer
                 attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
